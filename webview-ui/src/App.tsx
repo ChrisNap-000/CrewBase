@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useVsCode } from './hooks/useVsCode';
-import { initFirebase, useRealtimeTickets } from './hooks/useFirebase';
+import { initFirebase, signInToFirebase, signOutFirebase, useRealtimeTickets } from './hooks/useFirebase';
+import { FIREBASE_CONFIG } from './config/firebaseConfig';
 import { AppState, Ticket } from './types';
 import { BoardView } from './components/BoardView';
 import { Header } from './components/Header';
@@ -8,12 +9,11 @@ import { TicketModal } from './components/TicketModal';
 import { SetupScreen } from './components/SetupScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import {
-  collection, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, getFirestore
+  collection, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc
 } from 'firebase/firestore';
 
 const initialState: AppState = {
-  isConfigured: false,
-  firebaseConfig: null,
+  isAuthenticated: false,
   repoId: null,
   remoteUrl: null,
   collaborators: [],
@@ -26,6 +26,7 @@ const initialState: AppState = {
 export default function App() {
   const { postMessage } = useVsCode();
   const [state, setState] = useState<AppState>(initialState);
+  const [isAuthReady, setIsAuthReady] = useState(false);
   const [ticketModal, setTicketModal] = useState<{
     open: boolean;
     ticket?: Ticket;
@@ -35,30 +36,55 @@ export default function App() {
 
   // Listen for messages from VS Code extension host
   useEffect(() => {
-    const handler = (event: MessageEvent) => {
+    const handler = async (event: MessageEvent) => {
       const msg = event.data;
       switch (msg.type) {
         case 'init': {
-          const { isConfigured, firebaseConfig, repoId, collaborators, currentUser, remoteUrl } = msg.payload;
-          if (isConfigured && firebaseConfig) {
-            initFirebase(firebaseConfig);
-          }
+          const { isAuthenticated, githubToken, repoId, collaborators, currentUser, remoteUrl } = msg.payload;
+
+          // Update non-repo state immediately (shows board or setup screen)
           setState(prev => ({
             ...prev,
-            isConfigured,
-            firebaseConfig,
-            repoId,
+            isAuthenticated,
+            repoId: null, // Hold off on repoId until Firebase Auth is ready
             remoteUrl,
             collaborators: collaborators || [],
             currentUser,
             isLoading: false,
             buckets: prev.buckets.length ? prev.buckets : ['Pending Action', 'Scheduled', 'In Progress', 'Roadblock', 'Completed'],
           }));
+
+          if (isAuthenticated && githubToken) {
+            try {
+              initFirebase(FIREBASE_CONFIG);
+              await signInToFirebase(githubToken);
+              setIsAuthReady(true);
+              // Now it's safe to start Firestore listeners
+              setState(prev => ({ ...prev, repoId }));
+            } catch (err) {
+              console.error('CrewBase: Firebase sign-in failed', err);
+            }
+          }
           break;
         }
+
+        case 'signedOut':
+          await signOutFirebase();
+          setIsAuthReady(false);
+          setState(prev => ({
+            ...prev,
+            isAuthenticated: false,
+            repoId: null,
+            currentUser: null,
+            collaborators: [],
+            tickets: [],
+          }));
+          break;
+
         case 'openNewTicket':
           setTicketModal({ open: true });
           break;
+
         case 'error':
           console.error('CrewBase error:', msg.message);
           break;
@@ -70,14 +96,14 @@ export default function App() {
     return () => window.removeEventListener('message', handler);
   }, []);
 
-  // Real-time Firebase listeners
+  // Real-time Firebase listeners — only start after Firebase Auth is ready
   useRealtimeTickets(
     state.repoId,
+    isAuthReady,
     (tickets) => setState(prev => ({ ...prev, tickets })),
     (buckets) => setState(prev => ({ ...prev, buckets }))
   );
 
-  // Ticket CRUD via Firebase directly from UI (real-time updates mean no need to go through extension host)
   const handleCreateTicket = useCallback(async (ticketData: Partial<Ticket>) => {
     if (!state.repoId) return;
     const { getDb } = await import('./hooks/useFirebase');
@@ -143,14 +169,18 @@ export default function App() {
     postMessage({ type: 'openFile', filePath, lineNumber });
   };
 
-  const handleConfigure = () => {
-    postMessage({ type: 'configure' });
+  const handleSignIn = () => {
+    postMessage({ type: 'signIn' });
+  };
+
+  const handleSignOut = () => {
+    postMessage({ type: 'signOut' });
   };
 
   if (state.isLoading) return <LoadingScreen />;
 
-  if (!state.isConfigured) {
-    return <SetupScreen onConfigure={handleConfigure} />;
+  if (!state.isAuthenticated) {
+    return <SetupScreen onSignIn={handleSignIn} />;
   }
 
   return (
@@ -165,6 +195,7 @@ export default function App() {
         onNewTicket={() => setTicketModal({ open: true })}
         onExpandPanel={() => postMessage({ type: 'openFullPanel' })}
         onScanFixMe={() => postMessage({ type: 'scanFixMe' })}
+        onSignOut={handleSignOut}
       />
 
       <BoardView

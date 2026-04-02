@@ -46,24 +46,17 @@
         "title": "CrewBase: Scan for FIX ME Comments"
       },
       {
-        "command": "crewbase.configure",
-        "title": "CrewBase: Configure Firebase"
+        "command": "crewbase.signIn",
+        "title": "CrewBase: Sign in with GitHub"
+      },
+      {
+        "command": "crewbase.signOut",
+        "title": "CrewBase: Sign out"
       }
     ],
     "configuration": {
       "title": "CrewBase",
-      "properties": {
-        "crewbase.firebaseConfig": {
-          "type": "object",
-          "description": "Firebase configuration object for your CrewBase project",
-          "default": {}
-        },
-        "crewbase.githubToken": {
-          "type": "string",
-          "description": "GitHub Personal Access Token for fetching repo collaborators",
-          "default": ""
-        }
-      }
+      "properties": {}
     }
   },
   "scripts": {

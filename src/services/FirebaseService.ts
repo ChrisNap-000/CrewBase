@@ -1,36 +1,32 @@
 import * as vscode from 'vscode';
+import { FIREBASE_CONFIG } from '../config/firebaseConfig';
 
-// Dynamic import wrapper for Firebase (ESM module in CommonJS context)
 let _app: any = null;
 let _db: any = null;
 let _initialized = false;
 
 export class FirebaseService {
-  static async initialize(context: vscode.ExtensionContext) {
-    const config = vscode.workspace.getConfiguration('crewbase');
-    const firebaseConfig = config.get('firebaseConfig') as any;
-
-    if (!firebaseConfig || !firebaseConfig.projectId) {
-      console.log('CrewBase: No Firebase config found, skipping initialization');
-      return;
-    }
-
+  static async initialize(_context: vscode.ExtensionContext) {
     try {
       const { initializeApp, getApps, getApp } = await import('firebase/app');
       const { getFirestore } = await import('firebase/firestore');
 
       if (getApps().length === 0) {
-        _app = initializeApp(firebaseConfig);
+        _app = initializeApp(FIREBASE_CONFIG);
       } else {
         _app = getApp();
       }
       _db = getFirestore(_app);
       _initialized = true;
-      console.log('CrewBase: Firebase initialized successfully');
+      console.log('CrewBase: Firebase initialized');
     } catch (err) {
       console.error('CrewBase: Firebase initialization failed', err);
-      vscode.window.showErrorMessage('CrewBase: Failed to connect to Firebase. Check your configuration.');
+      vscode.window.showErrorMessage('CrewBase: Failed to initialize Firebase.');
     }
+  }
+
+  static get app() {
+    return _app;
   }
 
   static get db() {
@@ -41,9 +37,7 @@ export class FirebaseService {
     return _initialized;
   }
 
-  // Get or create a project document based on repo remote URL
   static getRepoId(repoUrl: string): string {
-    // Normalize the repo URL to a safe Firestore document ID
     return repoUrl
       .replace(/https?:\/\//g, '')
       .replace(/git@/g, '')

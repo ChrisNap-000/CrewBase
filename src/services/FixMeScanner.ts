@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { FirebaseService } from './FirebaseService';
 import { GitHubService } from './GitHubService';
+import { AuthService } from './AuthService';
 
 const SUPPORTED_EXTENSIONS = [
   '.ts', '.js', '.tsx', '.jsx', '.py', '.java', '.cs', '.go',
@@ -21,8 +22,8 @@ export class FixMeScanner {
   }
 
   async scan() {
-    if (!FirebaseService.isInitialized) {
-      vscode.window.showWarningMessage('CrewBase: Configure Firebase first to sync FIX ME tickets.');
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) {
+      vscode.window.showWarningMessage('CrewBase: Sign in with GitHub first to sync FIX ME tickets.');
       return;
     }
 
@@ -44,7 +45,7 @@ export class FixMeScanner {
   }
 
   async scanFile(doc: vscode.TextDocument) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     const ext = '.' + doc.fileName.split('.').pop();
     if (!SUPPORTED_EXTENSIONS.includes(ext)) return;
     await this.scanDocument(doc);
@@ -82,7 +83,7 @@ export class FixMeScanner {
         lineNumber: i + 1,
         lineContent: line.trim(),
         createdAt: new Date().toISOString(),
-        createdBy: 'auto-scanner',
+        createdBy: AuthService.currentUser?.uid || 'auto-scanner',
         id: '',
         source: 'fixme-scanner',
       };

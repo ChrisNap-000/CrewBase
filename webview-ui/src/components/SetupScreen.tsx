@@ -1,7 +1,7 @@
 import React from 'react';
-import { Settings, Zap, Users, Bug, RefreshCw } from 'lucide-react';
+import { Github, Zap, Users, Bug, RefreshCw } from 'lucide-react';
 
-export function SetupScreen({ onConfigure }: { onConfigure: () => void }) {
+export function SetupScreen({ onSignIn }: { onSignIn: () => void }) {
   return (
     <div style={{
       height: '100vh', display: 'flex', flexDirection: 'column',
@@ -37,7 +37,7 @@ export function SetupScreen({ onConfigure }: { onConfigure: () => void }) {
       </div>
 
       <button
-        onClick={onConfigure}
+        onClick={onSignIn}
         style={{
           display: 'flex', alignItems: 'center', gap: 8,
           padding: '11px 22px',
@@ -50,12 +50,12 @@ export function SetupScreen({ onConfigure }: { onConfigure: () => void }) {
           transition: 'all 0.15s',
         }}
       >
-        <Settings size={14} />
-        Configure CrewBase
+        <Github size={14} />
+        Sign in with GitHub
       </button>
 
       <div style={{ marginTop: 16, fontSize: 10, color: 'var(--text-muted)', maxWidth: 220 }}>
-        You'll need a Firebase project and a GitHub token to get started
+        No setup required — just sign in with your GitHub account
       </div>
     </div>
   );

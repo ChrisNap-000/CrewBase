@@ -33,8 +33,7 @@ export interface Collaborator {
 }
 
 export interface AppState {
-  isConfigured: boolean;
-  firebaseConfig: any | null;
+  isAuthenticated: boolean;
   repoId: string | null;
   remoteUrl: string | null;
   collaborators: Collaborator[];

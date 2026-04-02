@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { GitHubService } from '../services/GitHubService';
 import { FirebaseService } from '../services/FirebaseService';
+import { AuthService } from '../services/AuthService';
 
 export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   private _view?: vscode.WebviewView;
@@ -35,11 +36,26 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
     this._view?.webview.postMessage(message);
   }
 
+  // Exposed so extension.ts can trigger a re-send after sign-in
+  async sendInitialDataPublic() {
+    if (this._view) {
+      await this.sendInitialData(this._view.webview);
+    }
+  }
+
   private setupMessageHandlers(webview: vscode.Webview) {
     webview.onDidReceiveMessage(async (message) => {
       switch (message.type) {
         case 'ready':
           await this.sendInitialData(webview);
+          break;
+
+        case 'signIn':
+          await vscode.commands.executeCommand('crewbase.signIn');
+          break;
+
+        case 'signOut':
+          await vscode.commands.executeCommand('crewbase.signOut');
           break;
 
         case 'getTickets':
@@ -93,29 +109,24 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
         case 'showInfo':
           vscode.window.showInformationMessage(`CrewBase: ${message.message}`);
           break;
-
-        case 'configure':
-          vscode.commands.executeCommand('crewbase.configure');
-          break;
       }
     });
   }
 
   private async sendInitialData(webview: vscode.Webview) {
-    const config = vscode.workspace.getConfiguration('crewbase');
-    const firebaseConfig = config.get('firebaseConfig') as any;
-    const isConfigured = !!(firebaseConfig && firebaseConfig.projectId);
+    const token = AuthService.githubToken;
+    const isAuthenticated = AuthService.isAuthenticated;
 
     const remoteUrl = await GitHubService.getRepoRemoteUrl();
     const repoId = remoteUrl ? FirebaseService.getRepoId(remoteUrl) : null;
-    const collaborators = await GitHubService.getCollaborators();
-    const currentUser = await GitHubService.getCurrentUser();
+    const collaborators = token ? await GitHubService.getCollaborators(token) : [];
+    const currentUser = token ? await GitHubService.getCurrentUser(token) : null;
 
     webview.postMessage({
       type: 'init',
       payload: {
-        isConfigured,
-        firebaseConfig: isConfigured ? firebaseConfig : null,
+        isAuthenticated,
+        githubToken: token,
         repoId,
         remoteUrl,
         collaborators,
@@ -125,7 +136,7 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async sendTickets(webview: vscode.Webview, repoId: string) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     try {
       const { collection, getDocs, query, orderBy } = await import('firebase/firestore');
       const db = FirebaseService.db;
@@ -139,8 +150,8 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async createTicket(webview: vscode.Webview, ticket: any) {
-    if (!FirebaseService.isInitialized) {
-      webview.postMessage({ type: 'error', message: 'Firebase not configured' });
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) {
+      webview.postMessage({ type: 'error', message: 'Not authenticated' });
       return;
     }
     try {
@@ -157,7 +168,7 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async updateTicket(webview: vscode.Webview, repoId: string, ticketId: string, updates: any) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     try {
       const { doc, updateDoc } = await import('firebase/firestore');
       const db = FirebaseService.db;
@@ -172,7 +183,7 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async deleteTicket(webview: vscode.Webview, repoId: string, ticketId: string) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     try {
       const { doc, deleteDoc } = await import('firebase/firestore');
       const db = FirebaseService.db;
@@ -184,7 +195,7 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async sendBuckets(webview: vscode.Webview, repoId: string) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     try {
       const { doc, getDoc, setDoc } = await import('firebase/firestore');
       const db = FirebaseService.db;
@@ -201,7 +212,7 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async createBucket(webview: vscode.Webview, repoId: string, bucket: string) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     try {
       const { doc, getDoc, setDoc } = await import('firebase/firestore');
       const db = FirebaseService.db;
@@ -217,7 +228,7 @@ export class CrewBaseSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async deleteBucket(webview: vscode.Webview, repoId: string, bucketName: string) {
-    if (!FirebaseService.isInitialized) return;
+    if (!FirebaseService.isInitialized || !AuthService.isAuthenticated) return;
     try {
       const { doc, getDoc, setDoc } = await import('firebase/firestore');
       const db = FirebaseService.db;

@@ -9,18 +9,40 @@ import {
   orderBy,
   Firestore,
 } from 'firebase/firestore';
+import {
+  getAuth,
+  signInWithCredential,
+  signOut,
+  GithubAuthProvider,
+  Auth,
+} from 'firebase/auth';
 
 let db: Firestore | null = null;
+let auth: Auth | null = null;
 
 export function initFirebase(config: any) {
   try {
     const app = getApps().length === 0 ? initializeApp(config) : getApp();
     db = getFirestore(app);
+    auth = getAuth(app);
     return db;
   } catch (err) {
     console.error('Firebase init error', err);
     return null;
   }
+}
+
+export async function signInToFirebase(githubToken: string): Promise<void> {
+  if (!auth) throw new Error('Firebase not initialized');
+  const credential = GithubAuthProvider.credential(githubToken);
+  await signInWithCredential(auth, credential);
+}
+
+export async function signOutFirebase(): Promise<void> {
+  if (!auth) return;
+  await signOut(auth);
+  db = null;
+  auth = null;
 }
 
 export function getDb() {
@@ -29,6 +51,7 @@ export function getDb() {
 
 export function useRealtimeTickets(
   repoId: string | null,
+  isAuthReady: boolean,
   onTickets: (tickets: any[]) => void,
   onBuckets: (buckets: string[]) => void
 ) {
@@ -36,9 +59,8 @@ export function useRealtimeTickets(
   const unsubRepo = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!repoId || !db) return;
+    if (!repoId || !db || !isAuthReady) return;
 
-    // Real-time tickets listener
     const ticketsQ = query(
       collection(db, 'repos', repoId, 'tickets'),
       orderBy('createdAt', 'desc')
@@ -48,7 +70,6 @@ export function useRealtimeTickets(
       onTickets(tickets);
     });
 
-    // Real-time repo (buckets) listener
     unsubRepo.current = onSnapshot(doc(db, 'repos', repoId), (snap) => {
       if (snap.exists()) {
         const data = snap.data();
@@ -60,5 +81,5 @@ export function useRealtimeTickets(
       unsubTickets.current?.();
       unsubRepo.current?.();
     };
-  }, [repoId]);
+  }, [repoId, isAuthReady]);
 }

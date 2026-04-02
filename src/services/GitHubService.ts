@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import * as cp from 'child_process';
-import * as path from 'path';
 
 export interface GitHubUser {
   login: string;
@@ -27,21 +26,16 @@ export class GitHubService {
   }
 
   static parseRepoFromUrl(remoteUrl: string): { owner: string; repo: string } | null {
-    // Handle SSH: git@github.com:owner/repo.git
     const sshMatch = remoteUrl.match(/git@github\.com[:/]([^/]+)\/(.+?)(?:\.git)?$/);
     if (sshMatch) return { owner: sshMatch[1], repo: sshMatch[2] };
 
-    // Handle HTTPS: https://github.com/owner/repo.git
     const httpsMatch = remoteUrl.match(/github\.com\/([^/]+)\/(.+?)(?:\.git)?$/);
     if (httpsMatch) return { owner: httpsMatch[1], repo: httpsMatch[2] };
 
     return null;
   }
 
-  static async getCollaborators(): Promise<GitHubUser[]> {
-    const config = vscode.workspace.getConfiguration('crewbase');
-    const token = config.get<string>('githubToken');
-
+  static async getCollaborators(token: string): Promise<GitHubUser[]> {
     if (!token) return [];
 
     const remoteUrl = await this.getRepoRemoteUrl();
@@ -65,7 +59,6 @@ export class GitHubService {
 
       const collaborators = await response.json() as any[];
 
-      // Enrich with user details
       const enriched = await Promise.all(
         collaborators.map(async (c: any) => {
           try {
@@ -91,9 +84,7 @@ export class GitHubService {
     }
   }
 
-  static async getCurrentUser(): Promise<GitHubUser | null> {
-    const config = vscode.workspace.getConfiguration('crewbase');
-    const token = config.get<string>('githubToken');
+  static async getCurrentUser(token: string): Promise<GitHubUser | null> {
     if (!token) return null;
 
     try {
